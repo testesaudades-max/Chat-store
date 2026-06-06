@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Realtime Full Screen</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        .chat-container {
+            width: 100%;
+            height: 100vh;
+            background-color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background-color: #075e54;
+            color: white;
+            padding: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: #efeae2;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .message {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 1rem;
+            line-height: 1.4;
+            word-wrap: break-word;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .message .sender {
+            font-size: 0.75rem;
+            color: #25d366;
+            margin-bottom: 4px;
+            font-weight: bold;
+        }
+
+        .message.sent {
+            background-color: #d9fdd3;
+            align-self: flex-end;
+            border-top-right-radius: 0;
+        }
+
+        .message.sent .sender {
+            color: #075e54;
+        }
+
+        .message.received {
+            background-color: #ffffff;
+            align-self: flex-start;
+            border-top-left-radius: 0;
+        }
+
+        .chat-input-area {
+            display: flex;
+            padding: 15px 20px;
+            background-color: #f0f2f5;
+            gap: 15px;
+            align-items: center;
+            box-shadow: 0 -2px 5px rgba(0,0,0,0.05);
+        }
+
+        .chat-input-area input {
+            flex: 1;
+            padding: 14px 20px;
+            border: 1px solid #ccc;
+            border-radius: 25px;
+            outline: none;
+            font-size: 1rem;
+            background-color: #ffffff;
+        }
+
+        .chat-input-area button {
+            background-color: #00a884;
+            color: white;
+            border: none;
+            padding: 14px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1rem;
+            transition: background 0.2s;
+        }
+
+        .chat-input-area button:hover {
+            background-color: #008f72;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            Sala de Chat Realtime
+        </div>
+
+        <div class="chat-messages" id="chatMessages"></div>
+
+        <div class="chat-input-area">
+            <input type="text" id="messageInput" placeholder="Digite uma mensagem..." autocomplete="off">
+            <button id="sendButton">Enviar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyA9OQR_v65r4GPjmZbuaFHKyF01dny59fs",
+            authDomain: "store-car-ee71a.firebaseapp.com",
+            projectId: "store-car-ee71a",
+            storageBucket: "store-car-ee71a.firebasestorage.app",
+            messagingSenderId: "378584257219",
+            appId: "1:378584257219:web:b715c06d328abe3bf84876",
+            measurementId: "G-XGD8GYYG8B"
+        };
+
+        // Inicializa o Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Como não há login, geramos um ID e um nome anônimo temporário para a sessão do navegador
+        // O ID serve para o CSS saber se a mensagem vai para a esquerda ou direita
+        const userId = Math.random().toString(36).substring(2, 11);
+        const userName = "Usuário Anônimo #" + userId.substring(0, 4).toUpperCase();
+
+        const chatMessages = document.getElementById('chatMessages');
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendButton');
+
+        // --- ENVIAR MENSAGEM ---
+        async function sendMessage() {
+            const messageText = messageInput.value.trim();
+            if (messageText === '') return;
+
+            try {
+                await addDoc(collection(db, "mensagens"), {
+                    text: messageText,
+                    senderId: userId,
+                    senderName: userName,
+                    createdAt: serverTimestamp()
+                });
+                
+                messageInput.value = '';
+            } catch (error) {
+                console.error("Erro ao enviar mensagem: ", error);
+            }
+        }
+
+        // --- ESCUTAR MENSAGENS EM TEMPO REAL ---
+        const q = query(collection(db, "mensagens"), orderBy("createdAt", "asc"));
+
+        onSnapshot(q, (querySnapshot) => {
+            chatMessages.innerHTML = '';
+
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                
+                const newMessage = document.createElement('div');
+                newMessage.classList.add('message');
+                
+                // Define lado do balão baseado no ID gerado da sessão
+                if (data.senderId === userId) {
+                    newMessage.classList.add('sent');
+                } else {
+                    newMessage.classList.add('received');
+                }
+
+                // Cria uma etiqueta com o nome anônimo de quem enviou
+                const senderLabel = document.createElement('span');
+                senderLabel.classList.add('sender');
+                senderLabel.textContent = data.senderName || 'Anônimo';
+
+                const textNode = document.createTextNode(data.text);
+
+                newMessage.appendChild(senderLabel);
+                newMessage.appendChild(textNode);
+                chatMessages.appendChild(newMessage);
+            });
+
+            // Rolagem automática
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        });
+
+        // Eventos de clique e teclado
+        sendButton.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
